@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>супер </title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        :root {
+            --bg: #0f0f0f;
+            --card-bg: #1a1a1a;
+            --primary: #9d4edd;
+            --secondary: #00b4d8;
+            --success: #2d6a4f;
+            --danger: #9b2226;
+            --text: #e0e0e0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 10px;
+        }
+
+        .header-stats {
+            background: linear-gradient(145deg, #222, #111);
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            border: 1px solid #333;
+        }
+
+        .stat-row { display: flex; justify-content: space-between; margin-bottom: 5px; }
+        .stat-label { color: #888; font-size: 0.9em; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .tile {
+            background: var(--card-bg);
+            padding: 18px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            cursor: pointer;
+            border: 1px solid #2a2a2a;
+        }
+
+        .guest-active { border-left: 4px solid var(--secondary); }
+        .guest-price { display: block; margin-top: 8px; color: var(--secondary); font-weight: bold; }
+
+        .nav-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 12px;
+            font-weight: 600;
+            width: 100%;
+            margin-bottom: 10px;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        .modal-screen {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg);
+            z-index: 100;
+            flex-direction: column;
+            padding: 15px;
+            box-sizing: border-box;
+            overflow-y: auto;
+        }
+
+        .receipt-panel {
+            background: #111;
+            border-top: 3px solid var(--primary);
+            max-height: 40vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .receipt-scroll { overflow-y: auto; padding: 10px 15px; flex: 1; }
+
+        .receipt-item {
+            display: flex; justify-content: space-between;
+            padding: 10px 0; border-bottom: 1px solid #222;
+        }
+
+        .history-card {
+            background: #1a1a1a;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 12px;
+            border-left: 5px solid var(--primary);
+        }
+        
+        select, input {
+            width: 100%; padding: 12px; margin: 8px 0;
+            background: #222; border: 1px solid #444; color: white; border-radius: 8px;
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+
+<div id="main-screen">
+    <div class="header-stats">
+        <div class="stat-row">
+            <span class="stat-label">Общий доход:</span>
+            <span id="all-time-earnings">0</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">За смену:</span>
+            <span id="shift-earnings" style="color:var(--success)">0</span>
+        </div>
+        <div style="text-align:right; margin-top:10px;">
+            <span onclick="showHistory()" style="cursor:pointer; text-decoration:underline; font-size:0.8em; color:var(--primary)">📜 История смен</span>
+        </div>
+    </div>
+    
+    <button class="nav-btn" onclick="showAddGuest()">+ НОВЫЙ СТОЛ</button>
+    <div id="guests-grid" class="grid"></div>
+    
+    <button class="nav-btn" style="background:#333; margin-top:30px" onclick="showMenuEditor()">⚙️ МЕНЮ</button>
+    <button class="nav-btn" style="background:var(--danger)" onclick="endShift()">🏁 ЗАВЕРШИТЬ СМЕНУ</button>
+</div>
+
+<div id="order-screen" class="modal-screen" style="padding:0">
+    <div style="padding:15px; flex:1; overflow-y:auto">
+        <h2 id="current-guest-label"></h2>
+        <div id="dept-selection" class="grid">
+            <div class="tile" style="background:#3d2b1f" onclick="showCategories('Кухня')">🥘 КУХНЯ</div>
+            <div class="tile" style="background:#1f2b3d" onclick="showCategories('Бар')">🍺 БАР</div>
+        </div>
+        <div id="category-selection" class="grid" style="display:none"></div>
+        <div id="item-selection" class="grid" style="display:none"></div>
+    </div>
+
+    <div class="receipt-panel">
+        <div class="receipt-scroll" id="receipt-list"></div>
+        <div style="padding: 10px 15px; background:#000; display:flex; justify-content:space-between">
+            <span>СУММА СТОЛА:</span>
+            <span id="guest-total-price" style="color:var(--secondary)">0</span>
+        </div>
+        <button class="nav-btn" style="background:#444; margin:10px; width:auto" onclick="closeOrderScreen()">СОХРАНИТЬ</button>
+    </div>
+</div>
+
+<div id="history-screen" class="modal-screen">
+    <div id="history-list"></div>
+</div>
+
+<div id="menu-editor" class="modal-screen">
+    <button class="nav-btn" style="background:#444" onclick="this.parentElement.style.display='none'">← НАЗАД</button>
+    <h3>Добавить блюдо</h3>
+    <select id="new-item-dept" onchange="updateCategorySelect()">
+        <option value="Кухня">Кухня</option>
+        <option value="Бар">Бар</option>
+    </select>
+    <div style="display:flex; gap:5px">
+        <select id="new-item-cat-select"></select>
+        <button onclick="addNewCategory()" style="background:var(--secondary); border:none; padding:10px; border-radius:8px; color:white">➕</button>
+    </div>
+    <input type="text" id="new-item-name" placeholder="Название">
+    <input type="number" id="new-item-price" placeholder="Цена">
+    <button class="nav-btn" style="background:var(--success)" onclick="saveNewItem()">ДОБАВИТЬ В МЕНЮ</button>
+    <div id="menu-list-container" style="margin-top:20px"></div>
+</div>
+
+<script>
+    let appData = {
+        menu: [],
+        categories: { "Кухня": [], "Бар": [] },
+        history: [],
+        guests: [],
+        allTimeEarnings: 0,
+        percent: 10
+    };
+
+    function init() {
+        const saved = localStorage.getItem('waiterData_v7_1');
+        if (saved) appData = JSON.parse(saved);
+        renderGuests();
+        updateStats();
+    }
+
+    function save() { localStorage.setItem('waiterData_v7_1', JSON.stringify(appData)); }
+
+    function updateStats() {
+        let currentTotal = 0;
+        appData.guests.forEach(g => currentTotal += g.total);
+        let shiftEarn = (currentTotal * appData.percent) / 100;
+        document.getElementById('all-time-earnings').innerText = appData.allTimeEarnings.toFixed(2);
+        document.getElementById('shift-earnings').innerText = shiftEarn.toFixed(2);
+    }
+
+    // ЛОГИКА НАВИГАЦИИ (ФИКС ДУБЛЕЙ)
+    function showCategories(dept) {
+        document.getElementById('dept-selection').style.display = 'none';
+        document.getElementById('item-selection').style.display = 'none';
+        const container = document.getElementById('category-selection');
+        container.innerHTML = `<button class="nav-btn" style="background:#333; grid-column: 1/-1" onclick="resetOrderNav()">← К ОТДЕЛАМ</button>`;
+        (appData.categories[dept] || []).forEach(c => {
+            container.innerHTML += `<div class="tile" style="background:#333" onclick="showItems('${dept}', '${c}')">${c}</div>`;
+        });
+        container.style.display = 'grid';
+    }
+
+    function showItems(dept, cat) {
+        document.getElementById('category-selection').style.display = 'none';
+        const container = document.getElementById('item-selection');
+        container.innerHTML = `<button class="nav-btn" style="background:#333; grid-column: 1/-1" onclick="showCategories('${dept}')">← К КАТЕГОРИЯМ</button>`;
+        appData.menu.filter(m => m.dept === dept && m.cat === cat).forEach(i => {
+            container.innerHTML += `<div class="tile" onclick="addItemToOrder(${i.id})">${i.name}<br><small>${i.price}</small></div>`;
+        });
+        container.style.display = 'grid';
+    }
+
+    function resetOrderNav() {
+        document.getElementById('category-selection').style.display = 'none';
+        document.getElementById('item-selection').style.display = 'none';
+        document.getElementById('dept-selection').style.display = 'grid';
+    }
+
+    // ИСТОРИЯ (ТВОЙ ДИЗАЙН)
+    function showHistory() {
+        const list = document.getElementById('history-list');
+        list.innerHTML = `<button class="nav-btn" style="background:#444" onclick="document.getElementById('history-screen').style.display='none'">← НАЗАД</button><h2>История смен</h2>`;
+        
+        if (appData.history.length === 0) {
+            list.innerHTML += "<p style='text-align:center; color:#888'>История пока пуста</p>";
+        }
+
+        appData.history.forEach(h => {
+            list.innerHTML += `
+                <div class="history-card">
+                    <b>📅 ${h.date}</b><br>
+                    <div style="margin: 5px 0">💰 Твой доход: <span style="color:var(--success); font-weight:bold">${h.earnings.toFixed(2)}</span></div>
+                    <details style="margin-top:10px; background: #222; padding: 10px; border-radius: 8px;">
+                        <summary style="font-size:0.85em; color:var(--secondary); cursor:pointer">Посмотреть детализацию столов</summary>
+                        <div style="font-size:0.8em; margin-top:8px; color:#ccc; border-top: 1px solid #444; padding-top:5px">
+                            ${h.guests.map(g => `
+                                <div style="display:flex; justify-content:space-between; margin-bottom:3px">
+                                    <span>Стол №${g.name}:</span>
+                                    <span style="color:var(--secondary)">${g.total}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </details>
+                </div>`;
+        });
+        document.getElementById('history-screen').style.display = 'flex';
+    }
+
+    // СТОЛЫ И ЗАКАЗЫ
+    function renderGuests() {
+        const container = document.getElementById('guests-grid');
+        container.innerHTML = '';
+        appData.guests.forEach(g => {
+            container.innerHTML += `<div class="tile guest-active" onclick="openOrder(${g.id})"><b>Стол ${g.name}</b><span class="guest-price">${g.total}</span></div>`;
+        });
+    }
+
+    function showAddGuest() {
+        const name = prompt("№ Стола:");
+        if (name) {
+            const newGuest = { id: Date.now(), name: name, items: [], total: 0 };
+            appData.guests.push(newGuest);
+            save();
+            renderGuests();
+            openOrder(newGuest.id);
+        }
+    }
+
+    function openOrder(id) {
+        activeGuestId = id;
+        const guest = appData.guests.find(g => g.id === id);
+        document.getElementById('current-guest-label').innerText = "Стол №" + guest.name;
+        document.getElementById('order-screen').style.display = 'flex';
+        resetOrderNav();
+        renderReceipt();
+    }
+
+    function addItemToOrder(itemId) {
+        const item = appData.menu.find(i => i.id === itemId);
+        const guest = appData.guests.find(g => g.id === activeGuestId);
+        guest.items.push({...item, orderId: Date.now()});
+        guest.total += item.price;
+        save();
+        renderReceipt();
+        updateStats();
+    }
+
+    function renderReceipt() {
+        const guest = appData.guests.find(g => g.id === activeGuestId);
+        const container = document.getElementById('receipt-list');
+        container.innerHTML = '';
+        guest.items.forEach(i => {
+            container.innerHTML += `<div class="receipt-item"><span>${i.name}</span><span>${i.price} <button onclick="removeItem(${i.orderId})" style="color:red; background:none; border:none">✕</button></span></div>`;
+        });
+        document.getElementById('guest-total-price').innerText = guest.total;
+    }
+
+    function removeItem(orderId) {
+        const guest = appData.guests.find(g => g.id === activeGuestId);
+        const idx = guest.items.findIndex(i => i.orderId === orderId);
+        if (idx > -1) {
+            guest.total -= guest.items[idx].price;
+            guest.items.splice(idx, 1);
+            save();
+            renderReceipt();
+            updateStats();
+        }
+    }
+
+    function closeOrderScreen() { 
+        document.getElementById('order-screen').style.display = 'none'; 
+        renderGuests(); 
+    }
+
+    function endShift() {
+        let currentTotal = 0;
+        appData.guests.forEach(g => currentTotal += g.total);
+        let earn = (currentTotal * appData.percent) / 100;
+        if (earn === 0 && appData.guests.length === 0) return;
+        if(!confirm(`Завершить смену? Доход: ${earn.toFixed(2)}`)) return;
+
+        appData.history.unshift({
+            date: new Date().toLocaleString(),
+            earnings: earn,
+            guests: JSON.parse(JSON.stringify(appData.guests))
+        });
+        appData.allTimeEarnings += earn;
+        appData.guests = [];
+        save();
+        renderGuests();
+        updateStats();
+    }
+
+    // МЕНЮ
+    function showMenuEditor() {
+        document.getElementById('menu-editor').style.display = 'flex';
+        updateCategorySelect();
+        renderMenuList();
+    }
+
+    function updateCategorySelect() {
+        const dept = document.getElementById('new-item-dept').value;
+        const select = document.getElementById('new-item-cat-select');
+        select.innerHTML = '';
+        (appData.categories[dept] || []).forEach(c => {
+            select.innerHTML += `<option value="${c}">${c}</option>`;
+        });
+    }
+
+    function addNewCategory() {
+        const dept = document.getElementById('new-item-dept').value;
+        const name = prompt("Название категории:");
+        if(name && !appData.categories[dept].includes(name)) {
+            appData.categories[dept].push(name);
+            save();
+            updateCategorySelect();
+        }
+    }
+
+    function saveNewItem() {
+        const name = document.getElementById('new-item-name').value;
+        const price = parseFloat(document.getElementById('new-item-price').value);
+        const dept = document.getElementById('new-item-dept').value;
+        const cat = document.getElementById('new-item-cat-select').value;
+        if(name && price && cat) {
+            appData.menu.push({ id: Date.now(), name, price, dept, cat });
+            save();
+            renderMenuList();
+            document.getElementById('new-item-name').value = '';
+            document.getElementById('new-item-price').value = '';
+        }
+    }
+
+    function renderMenuList() {
+        const container = document.getElementById('menu-list-container');
+        container.innerHTML = '';
+        appData.menu.forEach(item => {
+            container.innerHTML += `<div style="display:flex; justify-content:space-between; padding:8px; background:#222; margin-bottom:4px; border-radius:5px">
+                <span>${item.name} (${item.cat})</span>
+                <button onclick="deleteMenuItem(${item.id})" style="color:red; background:none; border:none">✕</button>
+            </div>`;
+        });
+    }
+
+    function deleteMenuItem(id) {
+        appData.menu = appData.menu.filter(m => m.id !== id);
+        save();
+        renderMenuList();
+    }
+
+    init();
+
+    // Регистрация Service Worker для работы офлайн
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(() => {
+        console.log('Service Worker Registered');
+    });
+}
+</script>
+</body>
+</html>
